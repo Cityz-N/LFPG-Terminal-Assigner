@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>LFPG Arrivals - Terminal Assignment</title>
+  <style>
+    body {
+      font-family: "Segoe UI", "Liberation Sans", "Arial", sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+      margin: 2em;
+    }
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-bottom: 0.5em;
+    }
+    h1 {
+      color: #58a6ff;
+      margin: 0;
+      font-size: 2.1em;
+      font-weight: 700;
+    }
+    #zuluTime {
+      color: #f5f5f5;
+      font-size: 1.15em;
+      font-weight: 500;
+      opacity: 0.88;
+      margin-left: 1em;
+      text-align: right;
+      min-width: 120px;
+    }
+    p {
+      color: #8b949e;
+      margin-top: 0.2em;
+    }
+    .arrivals-scroll {
+      max-height: 75vh;
+      overflow-y: auto;
+      border-radius: 0 0 8px 8px;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      background: #161b22;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    th, td {
+      border: 1px solid #21262d;
+      padding: 0.65em 0.5em;
+      text-align: left;
+      cursor: default;
+    }
+    th {
+      background: #161b22;
+      color: #c9d1d9;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      transition: color 0.2s, font-weight 0.2s;
+    }
+    th.sorted-asc,
+    th.sorted-desc {
+      color: #fff;
+      font-weight: 900;
+      background: #21262d;
+      box-shadow: 0 1px 0 0 #30363d;
+    }
+    tr:nth-child(even) { background: #161b22; }
+    tr:nth-child(odd) { background: #21262d; }
+    .terminal-3 {
+      color: #f85149;
+      font-weight: bold;
+    }
+    .sortable:after {
+      content: " ⬍";
+      font-size: 0.9em;
+      color: #6e7681;
+    }
+    .sorted-asc:after { content: " ▲"; }
+    .sorted-desc:after { content: " ▼"; }
+    ::-webkit-scrollbar {
+      width: 8px;
+      background: #161b22;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #21262d;
+      border-radius: 4px;
+    }
+    @media (max-width: 900px) {
+      .header-row { flex-direction: column; align-items: flex-start; }
+      #zuluTime { align-self: flex-start; margin-left: 0; margin-top: 0.6em; }
+      .arrivals-scroll { max-height: none; }
+      table, thead, tbody, th, td, tr { display: block; }
+      th, td { padding: 0.8em 0.6em; }
+      thead tr { position: static; }
+      th { position: static; }
+      tr { margin-bottom: 1em; }
+    }
+  </style>
+</head>
+<body>
+  <div class="header-row">
+    <h1>LFPG Arrivals - Terminal Assignment</h1>
+    <span id="zuluTime"></span>
+  </div>
+  <p>Live data from VATSIM. ETA is estimated by position and speed.<br>
+  Refreshes every 60 seconds.<br>
+  <b>Click a column header to sort by that column.</b></p>
+  <div class="arrivals-scroll">
+    <table id="arrivalsTable">
+      <thead>
+        <tr>
+          <th data-col="eta" class="sortable">ETA (UTC)</th>
+          <th data-col="callsign" class="sortable">Callsign</th>
+          <th data-col="terminal" class="sortable">Assigned Terminal</th>
+          <th data-col="origin" class="sortable">Departure</th>
+          <th data-col="aircraft" class="sortable">Aircraft</th>
+          <th data-col="remarks" class="sortable">Pilot Remarks</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td colspan="6">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <script>
+    // Terminal assignment database
+    const terminalDB = {
+      "AFR": "Term. 2E/F/G",
+      "BAW": "Term. 2C",
+      "DLH": "Terminal 1",
+      "AAR": "Terminal 1",
+      "AHY": "Terminal 1", 
+      "ALK": "Terminal 1", 
+      "ANA": "Terminal 1", 
+      "AUA": "Terminal 1", 
+      "AVA": "Terminal 1", 
+      "BEL": "Terminal 1",
+      "CCA": "Terminal 1", 
+      "CHH": "Terminal 1", 
+      "CPA": "Terminal 1", 
+      "CSN": "Terminal 1", 
+      "CYP": "Terminal 1", 
+      "DTH": "Terminal 1", 
+      "EIN": "Terminal 1", 
+      "ETD": "Terminal 1", 
+      "EVA": "Terminal 1", 
+      "EWG": "Terminal 1", 
+      "FIA": "Terminal 1", 
+      "FIE": "Terminal 1",
+      "ICE": "Terminal 1", 
+      "IRA": "Terminal 1", 
+      "KAC": "Terminal 1", 
+      "LZB": "Terminal 1", 
+      "MSR": "Terminal 1", 
+      "OMA": "Terminal 1", 
+      "PIA": "Terminal 1", 
+      "QTR": "Terminal 1", 
+      "RWD": "Terminal 1", 
+      "RZO": "Terminal 1", 
+      "SIA": "Terminal 1", 
+      "SVA": "Terminal 1", 
+      "SWR": "Terminal 1", 
+      "TCV": "Terminal 1", 
+      "THA": "Terminal 1", 
+      "THY": "Terminal 1", 
+      "TKJ": "Terminal 1", 
+      "TWB": "Terminal 1", 
+      "UAL": "Terminal 1",
+      "BTI": "Term. 2B",
+      "ELY": "Term. 2B",
+      "EZY": "Term. 2B",
+      "FIN": "Term. 2B",
+      "IGO": "Term. 2B",
+      "ITY": "Term. 2B",
+      "JBU": "Term. 2B",
+      "MAS": "Term. 2B",
+      "MNE": "Term. 2B",
+      "RAM": "Term. 2B",
+      "REU": "Term. 2B",
+      "SAS": "Term. 2B",
+      "SEH": "Term. 2B",
+      "WJA": "Term. 2B",
+      "AAL": "Term. 2C",
+      "ACA": "Term. 2C",
+      "ACI": "Term. 2C",
+      "AIB": "Term. 2C",
+      "AIC": "Term. 2C",
+      "ETH": "Term. 2C",
+      "GFA": "Term. 2C",
+      "LAT": "Term. 2C",
+      "QFA": "Term. 2C",
+      "REU": "Term. 2C",
+      "RJA": "Term. 2C",
+      "SZN": "Term. 2C",
+      "UAE": "Term. 2C",
+      "VRE": "Term. 2C",
+      "AEE": "Term. 2D",
+      "ASL": "Term. 2D",
+      "CTN": "Term. 2D",
+      "DAH": "Term. 2D",
+      "EZY": "Term. 2D",
+      "EJU": "Term. 2D",
+      "EZS": "Term. 2D",
+      "FLI": "Term. 2D",
+      "IBK": "Term. 2D",
+      "KMM": "Term. 2D",
+      "LOT": "Term. 2D",
+      "NOZ": "Term. 2D",
+      "NSZ": "Term. 2D",
+      "TGZ": "Term. 2D",
+      "THT": "Term. 2D",
+      "TVS": "Term. 2D",
+      "UZB": "Term. 2D",
+      "AMX": "Term. 2E",
+      "CES": "Term. 2E",
+      "DAL": "Term. 2E",
+      "HVN": "Term. 2E",
+      "JAL": "Term. 2E",
+      "KAL": "Term. 2E",
+      "MEA": "Term. 2E",
+      "CXA": "Term. 2F",
+      "KLM": "Term. 2F/G",
+      "KQA": "Term. 2F",
+      "MAU": "Term. 2F",
+      "ROT": "Term. 2F",
+      "LGL": "Term. 2G",
+      "HOP": "Term. 2G",
+      "ABY": "Terminal 3",
+      "AEZ": "Terminal 3",
+      "AIA": "Terminal 3",
+      "AIZ": "Terminal 3",
+      "AUR": "Terminal 3",
+      "AWC": "Terminal 3",
+      "AWG": "Terminal 3",
+      "BCI": "Terminal 3",
+      "CAT": "Terminal 3",
+      "CFG": "Terminal 3",
+      "DIR": "Terminal 3",
+      "ENT": "Terminal 3",
+      "EUP": "Terminal 3",
+      "EXS": "Terminal 3",
+      "FAD": "Terminal 3",
+      "FHY": "Terminal 3",
+      "FPY": "Terminal 3",
+      "GPX": "Terminal 3",
+      "HAT": "Terminal 3",
+      "HFM": "Terminal 3",
+      "HLJ": "Terminal 3",
+      "HYS": "Terminal 3",
+      "IBE": "Terminal 3",
+      "ISR": "Terminal 3",
+      "KLJ": "Terminal 3",
+      "LAV": "Terminal 3",
+      "LBC": "Terminal 3",
+      "LBT": "Terminal 3",
+      "MGH": "Terminal 3",
+      "MSC": "Terminal 3",
+      "NBT": "Terminal 3",
+      "NGN": "Terminal 3",
+      "NIA": "Terminal 3",
+      "NMA": "Terminal 3",
+      "NOS": "Terminal 3",
+      "OAW": "Terminal 3",
+      "PGT": "Terminal 3",
+      "QTR": "Terminal 3",
+      "SPM": "Terminal 3",
+      "SWU": "Terminal 3",
+      "SXS": "Terminal 3",
+      "TDR": "Terminal 3",
+      "TOM": "Terminal 3",
+      "TSC": "Terminal 3",
+      "USY": "Terminal 3",
+      "VLG": "Terminal 3",
+      "WPT": "Terminal 3",
+      "FDX": "FEDEX",
+      "TAY": "FEDEX",
+      "FPO": "Cargo Sud",
+      "BCS": "Cargo Sud",
+      "UPS": "Cargo Sud",
+      // Add more as needed
+    };
+
+    // LFPG coordinates
+    const LFPG_LAT = 49.0097;
+    const LFPG_LON = 2.5479;
+
+    let sortCol = "eta";
+    let sortDir = "asc";
+    let arrivalsCache = [];
+
+    function toRadians(deg) {
+      return deg * Math.PI / 180.0;
+    }
+
+    // Haversine formula to compute distance between two lat/lon in nautical miles
+    function haversine(lat1, lon1, lat2, lon2) {
+      const R = 3440.065; // Earth radius in NM
+      const dLat = toRadians(lat2 - lat1);
+      const dLon = toRadians(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
+    }
+
+    // Format ETA as "HH:MM" (Zulu only)
+    function formatETAfromDate(dateObj) {
+      const pad = n => n.toString().padStart(2, "0");
+      return `${pad(dateObj.getUTCHours())}:${pad(dateObj.getUTCMinutes())}`;
+    }
+
+    // Estimate ETA using aircraft location, LFPG, and groundspeed
+    function estimateETA(pilot) {
+      const lat = pilot.latitude;
+      const lon = pilot.longitude;
+      const gs = pilot.groundspeed; // knots
+      if (typeof lat !== "number" || typeof lon !== "number" || typeof gs !== "number" || gs < 50) {
+        return { eta: "-", etaSort: "" };
+      }
+      const dist = haversine(lat, lon, LFPG_LAT, LFPG_LON); // NM
+      const hours = dist / gs;
+      if (!isFinite(hours) || hours < 0) {
+        return { eta: "-", etaSort: "" };
+      }
+      const etaDate = new Date(Date.now() + hours * 3600 * 1000);
+      return {
+        eta: formatETAfromDate(etaDate),
+        etaSort: etaDate.toISOString()
+      };
+    }
+
+    async function fetchArrivals() {
+      const response = await fetch('https://data.vatsim.net/v3/vatsim-data.json');
+      const data = await response.json();
+      const arrivals = data.pilots.filter(pilot =>
+        pilot.flight_plan &&
+        pilot.flight_plan.arrival &&
+        pilot.flight_plan.arrival.toUpperCase() === 'LFPG'
+      );
+      return arrivals.map(pilot => {
+        const callsign = pilot.callsign || '';
+        const origin = pilot.flight_plan?.departure || '';
+        const prefix = callsign.substring(0,3).toUpperCase();
+        const terminal = terminalDB[prefix] || "Terminal 3";
+        const remarks = pilot.flight_plan?.remarks || '';
+        const aircraft = pilot.flight_plan?.aircraft || '-';
+        // Estimate ETA from current position and speed
+        const { eta, etaSort } = estimateETA(pilot);
+        return { eta, etaSort, callsign, terminal, origin, aircraft, remarks };
+      });
+    }
+
+    // Main sorting logic: undetermined ETAs always at the bottom, and sort by etaSort (ISO string, date+time)
+    function sortArrivals(arrivals, col, dir) {
+      const isUndetermined = a => (col === "eta" ? (!a.etaSort || a.eta === "-") : false);
+      arrivals.sort((a, b) => {
+        // If sorting by ETA, push undetermined ETAs to the bottom
+        if (col === "eta") {
+          const aUnd = isUndetermined(a), bUnd = isUndetermined(b);
+          if (aUnd && !bUnd) return 1;
+          if (!aUnd && bUnd) return -1;
+          if (aUnd && bUnd) return (a.callsign || "").localeCompare(b.callsign || "");
+          // Both have determined ETA, compare etaSort (ISO date string)
+          if (a.etaSort < b.etaSort) return dir === "asc" ? -1 : 1;
+          if (a.etaSort > b.etaSort) return dir === "asc" ? 1 : -1;
+          return 0;
+        }
+        // Standard sorting logic
+        let valA = a[col], valB = b[col];
+        if (valA === undefined || valA === null) valA = "";
+        if (valB === undefined || valB === null) valB = "";
+        if (typeof valA === "string" && typeof valB === "string") {
+          valA = valA.toUpperCase();
+          valB = valB.toUpperCase();
+        }
+        if (valA < valB) return dir === "asc" ? -1 : 1;
+        if (valA > valB) return dir === "asc" ? 1 : -1;
+        return 0;
+      });
+    }
+
+    function renderTable(arrivals) {
+      const tbody = document.querySelector("#arrivalsTable tbody");
+      if(arrivals.length === 0) {
+        tbody.innerHTML = "<tr><td colspan='6'>No arrivals found.</td></tr>";
+        return;
+      }
+      tbody.innerHTML = "";
+      arrivals.forEach(a => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${a.eta}</td>
+          <td>${a.callsign}</td>
+          <td class="${a.terminal === 'Terminal 3' ? 'terminal-3' : ''}">${a.terminal}</td>
+          <td>${a.origin}</td>
+          <td>${a.aircraft}</td>
+          <td>${a.remarks}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function updateSortIndicators() {
+      document.querySelectorAll("#arrivalsTable th.sortable").forEach(th => {
+        th.classList.remove("sorted-asc", "sorted-desc");
+        const col = th.getAttribute("data-col");
+        if (col === sortCol) {
+          th.classList.add(sortDir === "asc" ? "sorted-asc" : "sorted-desc");
+        }
+      });
+    }
+
+    async function updateTable(triggeredBySort=false) {
+      const tbody = document.querySelector("#arrivalsTable tbody");
+      if (!triggeredBySort) tbody.innerHTML = "<tr><td colspan='6'>Loading...</td></tr>";
+      try {
+        if (!triggeredBySort) arrivalsCache = await fetchArrivals();
+        sortArrivals(arrivalsCache, sortCol, sortDir);
+        renderTable(arrivalsCache);
+        updateSortIndicators();
+      } catch(e) {
+        tbody.innerHTML = "<tr><td colspan='6'>Error loading data.</td></tr>";
+      }
+    }
+
+    // Live Zulu time updater
+    function updateZuluTime() {
+      const now = new Date();
+      const pad = n => n.toString().padStart(2, "0");
+      const hh = pad(now.getUTCHours());
+      const mm = pad(now.getUTCMinutes());
+      const ss = pad(now.getUTCSeconds());
+      document.getElementById('zuluTime').textContent = `${hh}:${mm}:${ss} Z`;
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      document.querySelectorAll("#arrivalsTable th.sortable").forEach(th => {
+        th.addEventListener("click", () => {
+          const col = th.getAttribute("data-col");
+          if (sortCol === col) {
+            sortDir = (sortDir === "asc") ? "desc" : "asc";
+          } else {
+            sortCol = col;
+            sortDir = "asc";
+          }
+          updateTable(true);
+        });
+      });
+      updateTable();
+      setInterval(updateTable, 60000);
+      updateZuluTime();
+      setInterval(updateZuluTime, 1000);
+    });
+  </script>
+</body>
+</html>
